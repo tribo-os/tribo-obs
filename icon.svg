@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="obs-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11131a"/>
+      <stop offset="100%" stop-color="#1e2230"/>
+    </linearGradient>
+    <linearGradient id="obs-ring" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#obs-bg)" stroke="#334155" stroke-width="2"/>
+  <circle cx="64" cy="64" r="42" stroke="url(#obs-ring)" stroke-width="6"/>
+  <path d="M64 26 A22 22 0 0 1 82 58 A22 22 0 0 1 54 46 A22 22 0 0 1 64 26 Z" fill="#f8fafc" opacity="0.92"/>
+  <path d="M97 83 A22 22 0 0 1 60 84 A22 22 0 0 1 84 65 A22 22 0 0 1 97 83 Z" fill="#f8fafc" opacity="0.92"/>
+  <path d="M31 83 A22 22 0 0 1 48 52 A22 22 0 0 1 56 80 A22 22 0 0 1 31 83 Z" fill="#f8fafc" opacity="0.92"/>
+  <circle cx="64" cy="64" r="10" fill="#ef4444"/>
+</svg>

@@ -1,0 +1,21 @@
+{
+  "nome": "Tribo OBS Studio",
+  "versao": "1.0.0",
+  "categoria": "Mídia",
+  "descricao": "Painel web para OBS Studio (WebSocket v5) com modo Vertical 9:16 para TikTok Live, YouTube, Twitch, RTMP, mixer, cenas e gravador web integrado.",
+  "licenca": "MIT",
+  "schema": 1,
+  "uuid": "aefa4894-b342-5033-8d61-5ea0cf9807d5",
+  "id": "tribo-os--aefa4894b34250338d615ea0cf9807d5",
+  "icone": "icon.svg",
+  "entrada": "index.html",
+  "tipo": "web",
+  "modulo": null,
+  "servicos": [],
+  "dependencias": [],
+  "permissoes": [],
+  "mimeTypes": [
+    "video/webm",
+    "video/mp4"
+  ]
+}
