@@ -90,3 +90,6 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .preview-tools .toolbar { flex-wrap: wrap; }
 @media (max-width: 940px) { .docks { grid-template-columns: minmax(9rem, 1fr) minmax(18rem, 2fr); } }
 @media (max-width: 500px) { .docks { grid-template-columns: minmax(0, 1fr); } }
+
+.source-detail { color: var(--muted); overflow-wrap: anywhere; }
+.layer-warning { position: absolute; z-index: 1; bottom: 0; left: 0; max-width: 100%; padding: .18rem .35rem; font-size: .7rem; color: #fff; background: #782334; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }

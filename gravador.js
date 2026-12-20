@@ -2,14 +2,15 @@ import {parentOrigin, postToParent} from '/paje-ui/js/core/TriboOrigin.js';
 
 const get = id => document.getElementById(id);
 const pending = new Map();
-const layerTypes = {desktop: 'Desktop', window: 'Janela isolada', crop: 'Recorte de janela',
+const layerTypes = {desktop: 'Desktop', window: 'Janela do sistema', frame: 'Aplicativo do Tribo', crop: 'Recorte de janela',
   region: 'Área da tela', camera: 'Câmera'};
 let scenes = [], draft = null, sources = [], devices = {audio: [], camera: []};
 let selected = null, sequence = 0, busy = true, ready = false, dragging = false;
-let status = {state: 'idle'}, notice = '', cursor = 0, revision = 0, previewPending = false;
+let status = {state: 'idle'}, notice = '', revision = 0, previewPending = false, canCaptureFrame = false;
 let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
 const connected = new Map();
 const images = new Map();
+const previewErrors = new Map();
 
 window.addEventListener('message', ({source, origin, data}) => {
   if (source !== parent || origin !== parentOrigin() || data?.type !== 'tribo:record-reply') return;
@@ -69,6 +70,7 @@ function resetPreview() {
   revision += 1;
   selected = null;
   images.clear();
+  previewErrors.clear();
   connected.clear();
   void ask('resetPreview').catch(() => {});
 }
@@ -110,6 +112,7 @@ function selectLayer(layer) {
 function release(layer) {
   revision += 1;
   images.delete(layer.id);
+  previewErrors.delete(layer.id);
   connected.delete(layer.id);
   void ask('disconnectLayer', layer.id).catch(() => {});
 }
@@ -119,10 +122,12 @@ function configure(layer, slot) {
   button.type = 'button';
   if (layer.kind === 'desktop') {
     slot.textContent = 'Área de trabalho';
-  } else if (layer.kind === 'crop' || layer.kind === 'camera') {
+  } else if (layer.kind === 'crop' || layer.kind === 'frame' || layer.kind === 'camera') {
     const select = element('select');
-    select.setAttribute('aria-label', layer.kind === 'crop' ? 'Janela para recortar' : 'Dispositivo de câmera');
-    const items = layer.kind === 'crop' ? sources : devices.camera;
+    const titles = {crop: 'Janela para recortar', frame: 'Aplicativo do Tribo', camera: 'Dispositivo de câmera'};
+    select.setAttribute('aria-label', titles[layer.kind]);
+    const items = layer.kind === 'crop' ? sources : layer.kind === 'frame'
+      ? sources.filter(source => !source.native) : devices.camera;
     options(select, [{value: '', label: items.length ? 'Selecionar…' : 'Nenhuma fonte disponível'}, ...items], layer.source);
     select.onfocus = () => selectLayer(layer);
     select.onchange = () => {
@@ -133,6 +138,11 @@ function configure(layer, slot) {
       render();
     };
     slot.append(select);
+    if (layer.kind === 'frame' && !canCaptureFrame) {
+      const detail = element('small', 'Requer a atualização do Firefox do quiosque.');
+      detail.className = 'source-detail';
+      slot.append(detail);
+    }
     if (layer.kind === 'camera' && layer.source === 'browser' && !connected.has(layer.id)) {
       button.textContent = 'Ligar câmera';
       button.onclick = () => action(async () => {
@@ -280,7 +290,15 @@ function drawStage() {
       picture.draggable = false;
       item.append(picture);
     }
-    const title = element('span', connected.get(layer.id) || layerTypes[layer.kind]);
+    const source = sources.find(item => item.value === layer.source);
+    const title = element('span', connected.get(layer.id) || source?.label || layerTypes[layer.kind]);
+    const error = previewErrors.get(layer.id);
+    if (error) {
+      item.title = error;
+      const warning = element('span', error);
+      warning.className = 'layer-warning';
+      item.append(warning);
+    }
     title.className = 'layer-tag';
     const handle = element('button');
     handle.type = 'button';
@@ -317,6 +335,7 @@ function validLayer(layer) {
   if (layer.kind === 'region') return Boolean(layer.region);
   if (layer.kind === 'crop') return sources.some(item => item.value === layer.source);
   if (layer.kind === 'window') return connected.has(layer.id);
+  if (layer.kind === 'frame') return canCaptureFrame && sources.some(item => item.value === layer.source && !item.native);
   if (layer.kind === 'camera') return devices.camera.some(item => item.value === layer.source);
   return layer.kind === 'desktop';
 }
@@ -362,6 +381,7 @@ async function action(task) {
 async function updateConfig() {
   const result = await ask('config');
   ready = result.ready;
+  canCaptureFrame = result.frameCapture;
   unavailable = result.reason || unavailable;
   devices = {audio: result.audioInputs || [], camera: result.cameraInputs || []};
   options(get('audio'), [{value: '', label: 'Sem áudio'}, ...devices.audio], draft?.audio);
@@ -448,17 +468,22 @@ async function refreshPreview() {
   const layers = draft.layers.filter(layer => layer.preview && validLayer(layer) &&
     (layer.kind !== 'camera' || connected.has(layer.id)));
   if (!layers.length) return;
-  const layer = layers[cursor++ % layers.length];
   const stamp = revision;
   previewPending = true;
   try {
-    const frame = await ask('previewLayer', layer);
-    if (frame?.jpeg && stamp === revision && !busy) {
-      images.set(layer.id, frame.jpeg);
+    const {frames, errors} = await ask('previewLayers', layers);
+    if (stamp !== revision || busy) return;
+    for (const layer of layers) {
+      if (frames[layer.id]) images.set(layer.id, frames[layer.id]);
+      if (errors[layer.id]) previewErrors.set(layer.id, errors[layer.id]);
+      else previewErrors.delete(layer.id);
+    }
+    drawStage();
+  } catch (error) {
+    if (stamp === revision && !busy) {
+      for (const layer of layers) previewErrors.set(layer.id, error.message);
       drawStage();
     }
-  } catch {
-    if (stamp === revision && images.delete(layer.id) && !busy) drawStage();
   } finally {
     previewPending = false;
   }
@@ -472,7 +497,7 @@ try {
   busy = false;
   choose(scenes[0]);
   setInterval(refresh, 1300);
-  setInterval(refreshPreview, 500);
+  setInterval(refreshPreview, 950);
 } catch (error) {
   get('status').textContent = error.message;
 }
