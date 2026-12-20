@@ -4,6 +4,7 @@ const get = id => document.getElementById(id);
 const fields = ['name', 'source', 'audio', 'camera', 'position'];
 const pending = new Map();
 let scenes = [], sequence = 0, running = false, busy = false, ready = false;
+let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
 
 window.addEventListener('message', ({source, origin, data}) => {
   if (source !== parent || origin !== parentOrigin() || data?.type !== 'tribo:record-reply') return;
@@ -54,7 +55,7 @@ function showState({state, path, detail, recovery}) {
   get('stop').hidden = !running;
   get('stop').disabled = busy || state === 'finishing';
   const states = {
-    idle: ready ? 'Escolha a janela que deseja gravar.' : 'FFmpeg ou acesso à sessão Xorg indisponível.',
+    idle: ready ? 'Escolha a janela que deseja gravar.' : unavailable,
     recording: 'Gravando…', finishing: 'Preparando o vídeo no Saci…',
     saved: 'Gravação salva.', error: detail
   };
@@ -110,6 +111,7 @@ async function refresh() {
 async function init() {
   const config = await ask('config');
   ready = config.ready;
+  unavailable = config.reason || unavailable;
   for (const [kind, label] of [['audio', 'Sem áudio'], ['camera', 'Sem câmera']]) {
     options(kind, label, config[kind].map(value => ({label: '/dev/' + value, value})));
   }
