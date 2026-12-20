@@ -7,7 +7,9 @@ const layerTypes = {desktop: 'Desktop', window: 'Janela do sistema', frame: 'Apl
   region: 'Área da tela', camera: 'Câmera'};
 let scenes = [], draft = null, sources = [], devices = {audio: [], camera: []};
 let selected = null, sequence = 0, busy = true, ready = false, dragging = false;
-let status = {state: 'idle'}, notice = '', revision = 0, previewPending = false, canCaptureFrame = false;
+let status = {state: 'idle'}, notice = '', revision = 0, previewPending = false;
+let canCaptureFrame = false, canChooseCrop = false;
+const frameRequirement = 'O Terminal e a Loja são quadros do Firefox. O quiosque instalado precisa do módulo que captura esses quadros. Atualizar o Gravador na Loja ou pressionar F5 não instala esse módulo.';
 let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
 let bridge = 'unknown', legacyCursor = 0, desktopNotice = '';
 const desktopUpdate = 'Na Loja, abra Tribo Desktop, atualize para 1.0.23 e use Recarregar desktop.';
@@ -27,7 +29,7 @@ function ask(action, value) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(Error('O desktop não respondeu.'));
-    }, ['selectRegion', 'connectWindow'].includes(action) ? 180000 : 15000);
+    }, ['selectRegion', 'connectWindow', 'chooseCrop'].includes(action) ? 180000 : 15000);
     pending.set(id, ({result, error, code}) => {
       clearTimeout(timer);
       pending.delete(id);
@@ -179,7 +181,9 @@ function configure(layer, slot) {
     select.setAttribute('aria-label', titles[layer.kind]);
     const items = layer.kind === 'crop' ? sources : layer.kind === 'frame'
       ? sources.filter(source => !source.native) : devices.camera;
-    options(select, [{value: '', label: items.length ? 'Selecionar…' : 'Nenhuma fonte disponível'}, ...items], layer.source);
+    const empty = items.length ? 'Selecionar…' : layer.kind === 'camera'
+      ? 'Nenhuma câmera disponível' : 'Abra uma janela no Tribo Desktop';
+    options(select, [{value: '', label: empty}, ...items], layer.source);
     select.onfocus = () => selectLayer(layer);
     select.onchange = () => {
       release(layer);
@@ -190,9 +194,22 @@ function configure(layer, slot) {
     };
     slot.append(select);
     if (layer.kind === 'frame' && !canCaptureFrame) {
-      const detail = element('small', 'Requer a atualização do Firefox do quiosque.');
+      const detail = element('small', frameRequirement);
       detail.className = 'source-detail';
       slot.append(detail);
+    }
+    if (layer.kind === 'crop' && canChooseCrop) {
+      button.textContent = 'Selecionar no desktop…';
+      button.onclick = () => action(async () => {
+        const chosen = await ask('chooseCrop');
+        if (!chosen) return;
+        release(layer);
+        layer.source = chosen.value;
+        sources = await ask('sources');
+        selectLayer(layer);
+        drawLayers();
+      });
+      slot.append(button);
     }
     if (layer.kind === 'camera' && layer.source === 'browser' && !connected.has(layer.id)) {
       button.textContent = 'Ligar câmera';
@@ -292,7 +309,27 @@ function place(node, layer) {
   }
 }
 
-function startDrag(event, layer, node, resize) {
+const handles = {
+  n: 'topo', ne: 'canto superior direito', e: 'direita', se: 'canto inferior direito',
+  s: 'base', sw: 'canto inferior esquerdo', w: 'esquerda', nw: 'canto superior esquerdo'
+};
+
+function resizeLayer(layer, start, edge, dx, dy) {
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, Math.round(value)));
+  const right = start.left + start.w, bottom = start.top + start.h;
+  if (edge.includes('w')) {
+    layer.left = clamp(start.left + dx, 0, right - 20);
+    layer.w = right - layer.left;
+  }
+  if (edge.includes('e')) layer.w = clamp(start.w + dx, 20, 1000 - start.left);
+  if (edge.includes('n')) {
+    layer.top = clamp(start.top + dy, 0, bottom - 20);
+    layer.h = bottom - layer.top;
+  }
+  if (edge.includes('s')) layer.h = clamp(start.h + dy, 20, 1000 - start.top);
+}
+
+function startDrag(event, layer, node, edge = '') {
   if (event.button !== 0 || busy || isRunning()) return;
   event.preventDefault();
   selectLayer(layer);
@@ -307,9 +344,8 @@ function startDrag(event, layer, node, resize) {
     if (e.pointerId !== pointer) return;
     const dx = (e.clientX - start.x) * 1000 / stage.width;
     const dy = (e.clientY - start.y) * 1000 / stage.height;
-    if (resize) {
-      layer.w = clamp(start.w + dx, 20, 1000 - start.left);
-      layer.h = clamp(start.h + dy, 20, 1000 - start.top);
+    if (edge) {
+      resizeLayer(layer, start, edge, dx, dy);
     } else {
       layer.left = clamp(start.left + dx, 0, 1000 - layer.w);
       layer.top = clamp(start.top + dy, 0, 1000 - layer.h);
@@ -346,7 +382,7 @@ function drawStage() {
     const source = sources.find(item => item.value === layer.source);
     const title = element('span', connected.get(layer.id) || source?.label || layerTypes[layer.kind]);
     const error = previewErrors.get(layer.id) ||
-      (layer.kind === 'frame' && !canCaptureFrame ? 'Requer a atualização do núcleo do Tribo OS.' : '');
+      (layer.kind === 'frame' && !canCaptureFrame ? frameRequirement : '');
     if (!image && !error) {
       const waiting = element('span', validLayer(layer) ? 'Aguardando imagem…' : 'Selecione a fonte.');
       waiting.className = 'layer-waiting';
@@ -359,16 +395,31 @@ function drawStage() {
       item.append(warning);
     }
     title.className = 'layer-tag';
-    const handle = element('button');
-    handle.type = 'button';
-    handle.className = 'layer-resize';
-    handle.setAttribute('aria-label', 'Redimensionar ' + layerTypes[layer.kind]);
-    handle.onpointerdown = event => {
-      event.stopPropagation();
-      startDrag(event, layer, item, true);
-    };
-    item.onpointerdown = event => startDrag(event, layer, item, false);
-    item.append(title, handle);
+    item.append(title);
+    for (const [edge, label] of Object.entries(handles)) {
+      const handle = element('button');
+      handle.type = 'button';
+      handle.className = 'layer-resize';
+      handle.dataset.edge = edge;
+      handle.setAttribute('aria-label', 'Redimensionar ' + layerTypes[layer.kind] + ' pelo ' + label);
+      handle.onpointerdown = event => {
+        event.stopPropagation();
+        startDrag(event, layer, item, edge);
+      };
+      handle.onfocus = () => selectLayer(layer);
+      handle.onkeydown = event => {
+        if (busy || isRunning()) return;
+        const step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+        if (!step) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const amount = event.shiftKey ? 25 : 5;
+        resizeLayer(layer, {...layer}, edge, step[0] * amount, step[1] * amount);
+        place(item, layer);
+      };
+      item.append(handle);
+    }
+    item.onpointerdown = event => startDrag(event, layer, item);
     place(item, layer);
     return item;
   }));
@@ -445,6 +496,7 @@ async function updateConfig() {
     : bridge === 'layers' ? 'Prévia compatível, uma fonte por vez. ' + desktopUpdate
     : result.bridgeVersion >= 3 && !result.batchPreview ? 'Atualize o Saci pela Loja para ativar a prévia em grupo.' : '';
   canCaptureFrame = Boolean(result.frameCapture);
+  canChooseCrop = Boolean(result.cropPicker);
   unavailable = result.reason || unavailable;
   devices = {audio: result.audioInputs || [], camera: result.cameraInputs || []};
   options(get('audio'), [{value: '', label: 'Sem áudio'}, ...devices.audio], draft?.audio);
@@ -485,7 +537,9 @@ get('create').onsubmit = event => {
 };
 get('name').oninput = () => get('name').setCustomValidity('');
 get('add-layer').onclick = () => {
-  const layer = makeLayer('camera', {source: devices.camera[0]?.value || ''});
+  const kind = get('new-layer-kind').value;
+  if (!draft || draft.layers.length >= 8) return;
+  const layer = makeLayer(kind, kind === 'camera' ? {source: devices.camera[0]?.value || ''} : {});
   draft.layers.push(layer);
   selectLayer(layer);
   drawLayers();

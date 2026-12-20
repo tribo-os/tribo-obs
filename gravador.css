@@ -95,3 +95,23 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .layer-warning { position: absolute; z-index: 1; bottom: 0; left: 0; max-width: 100%; padding: .18rem .35rem; font-size: .7rem; color: #fff; background: #782334; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 
 .layer-waiting { grid-area: 1 / 1; padding: .35rem; color: #d2d8e4; font-size: .75rem; text-align: center; pointer-events: none; }
+
+.stage-layer .layer-resize {
+  right: auto;
+  bottom: auto;
+  width: .72rem;
+  height: .72rem;
+  opacity: 0;
+}
+
+.stage-layer.is-selected .layer-resize,
+.stage-layer .layer-resize:focus-visible { opacity: 1; }
+
+.layer-resize[data-edge="n"], .layer-resize[data-edge="s"] { left: calc(50% - .36rem); cursor: ns-resize; }
+.layer-resize[data-edge="e"], .layer-resize[data-edge="w"] { top: calc(50% - .36rem); cursor: ew-resize; }
+.layer-resize[data-edge^="n"] { top: 0; }
+.layer-resize[data-edge^="s"] { bottom: 0; }
+.layer-resize[data-edge$="e"] { right: 0; }
+.layer-resize[data-edge$="w"] { left: 0; }
+.layer-resize[data-edge="ne"], .layer-resize[data-edge="sw"] { cursor: nesw-resize; }
+.layer-resize[data-edge="nw"], .layer-resize[data-edge="se"] { cursor: nwse-resize; }

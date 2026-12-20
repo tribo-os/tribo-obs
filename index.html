@@ -45,7 +45,17 @@
           <fieldset id="settings" disabled>
             <div class="source-columns" aria-hidden="true"><span>Captura</span><span>Fonte</span><span></span><span></span></div>
             <div id="layers"></div>
-            <div class="toolbar"><button id="add-layer" type="button">+ Adicionar fonte</button></div>
+            <div class="toolbar">
+              <select id="new-layer-kind" aria-label="Tipo da nova fonte">
+                <option value="desktop">Desktop</option>
+                <option value="camera">Câmera</option>
+                <option value="region">Área da tela</option>
+                <option value="crop">Recorte de janela</option>
+                <option value="frame">Aplicativo do Tribo</option>
+                <option value="window">Janela do sistema</option>
+              </select>
+              <button id="add-layer" type="button">+ Adicionar fonte</button>
+            </div>
           </fieldset>
         </form>
       </section>
