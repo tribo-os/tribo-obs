@@ -93,3 +93,5 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 
 .source-detail { color: var(--muted); overflow-wrap: anywhere; }
 .layer-warning { position: absolute; z-index: 1; bottom: 0; left: 0; max-width: 100%; padding: .18rem .35rem; font-size: .7rem; color: #fff; background: #782334; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+
+.layer-waiting { grid-area: 1 / 1; padding: .35rem; color: #d2d8e4; font-size: .75rem; text-align: center; pointer-events: none; }

@@ -2,12 +2,16 @@ import {parentOrigin, postToParent} from '/paje-ui/js/core/TriboOrigin.js';
 
 const get = id => document.getElementById(id);
 const pending = new Map();
+const client = crypto.randomUUID();
 const layerTypes = {desktop: 'Desktop', window: 'Janela do sistema', frame: 'Aplicativo do Tribo', crop: 'Recorte de janela',
   region: 'Área da tela', camera: 'Câmera'};
 let scenes = [], draft = null, sources = [], devices = {audio: [], camera: []};
 let selected = null, sequence = 0, busy = true, ready = false, dragging = false;
 let status = {state: 'idle'}, notice = '', revision = 0, previewPending = false, canCaptureFrame = false;
 let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
+let bridge = 'unknown', legacyCursor = 0, desktopNotice = '';
+const desktopUpdate = 'Na Loja, abra Tribo Desktop, atualize para 1.0.23 e use Recarregar desktop.';
+const oldAction = error => error?.code === 'unsupported-recorder-action' || /^ação inválida[.!]?$/i.test(error?.message || '');
 const connected = new Map();
 const images = new Map();
 const previewErrors = new Map();
@@ -19,19 +23,66 @@ window.addEventListener('message', ({source, origin, data}) => {
 
 function ask(action, value) {
   return new Promise((resolve, reject) => {
-    const id = ++sequence;
+    const id = client + ':' + ++sequence;
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(Error('O desktop não respondeu.'));
     }, ['selectRegion', 'connectWindow'].includes(action) ? 180000 : 15000);
-    pending.set(id, ({result, error}) => {
+    pending.set(id, ({result, error, code}) => {
       clearTimeout(timer);
       pending.delete(id);
-      if (error) reject(Error(error));
+      if (error) reject(Object.assign(Error(error), {code}));
       else resolve(result);
     });
     postToParent({type: 'tribo:record', id, action, value});
   });
+}
+
+async function negotiate(info) {
+  if (info.bridgeVersion >= 3) return 'batch';
+  for (const [mode, action, value] of [
+    ['batch', 'previewLayers', []],
+    ['layers', 'previewLayer', {kind: 'camera', source: ''}],
+  ]) {
+    try {
+      await ask(action, value);
+      return mode;
+    } catch (error) {
+      if (!oldAction(error)) throw error;
+    }
+  }
+  return 'legacy';
+}
+
+function legacySource(layer) {
+  return {kind: layer.kind === 'crop' ? 'window' : layer.kind, source: layer.source,
+    region: layer.region, format: 'source'};
+}
+
+function legacyScene() {
+  const layer = draft.layers[0];
+  if (draft.layers.length !== 1 || !['desktop', 'region', 'crop'].includes(layer?.kind)) {
+    throw Error('A versão ativa do desktop grava uma fonte de tela por vez. ' + desktopUpdate);
+  }
+  return {name: draft.name, audio: draft.audio, volume: draft.volume,
+    ...legacySource(layer), format: draft.format};
+}
+
+async function getPreview(layers) {
+  if (bridge === 'batch') return ask('previewLayers', layers);
+  const candidates = bridge === 'legacy' ? layers.filter(layer => ['desktop', 'region', 'crop'].includes(layer.kind))
+    : layers.filter(layer => layer.kind !== 'frame');
+  const layer = candidates[legacyCursor++ % Math.max(1, candidates.length)];
+  const frames = {}, errors = {};
+  if (!layer) return {frames, errors};
+  try {
+    const frame = bridge === 'legacy' ? await ask('preview', legacySource(layer)) : await ask('previewLayer', layer);
+    if (frame?.jpeg) frames[layer.id] = frame.jpeg;
+    errors[layer.id] = '';
+  } catch (error) {
+    errors[layer.id] = oldAction(error) ? desktopUpdate : error.message;
+  }
+  return {frames, errors};
 }
 
 function element(tag, value) {
@@ -72,7 +123,7 @@ function resetPreview() {
   images.clear();
   previewErrors.clear();
   connected.clear();
-  void ask('resetPreview').catch(() => {});
+  if (bridge !== 'legacy') void ask('resetPreview').catch(() => {});
 }
 
 function choose(scene) {
@@ -102,7 +153,7 @@ function isRunning() {
 
 function selectLayer(layer) {
   selected = layer.id;
-  void ask('markRegion', layer.kind === 'region' ? layer.region : null).catch(() => {});
+  if (bridge !== 'legacy') void ask('markRegion', layer.kind === 'region' ? layer.region : null).catch(() => {});
   for (const node of document.querySelectorAll('[data-layer]')) {
     node.classList.toggle('is-selected', node.dataset.layer === selected);
   }
@@ -114,7 +165,7 @@ function release(layer) {
   images.delete(layer.id);
   previewErrors.delete(layer.id);
   connected.delete(layer.id);
-  void ask('disconnectLayer', layer.id).catch(() => {});
+  if (bridge !== 'legacy') void ask('disconnectLayer', layer.id).catch(() => {});
 }
 
 function configure(layer, slot) {
@@ -146,6 +197,7 @@ function configure(layer, slot) {
     if (layer.kind === 'camera' && layer.source === 'browser' && !connected.has(layer.id)) {
       button.textContent = 'Ligar câmera';
       button.onclick = () => action(async () => {
+        if (bridge === 'legacy') throw Error(desktopUpdate);
         const camera = await ask('connectCamera', layer.id);
         if (camera) connected.set(layer.id, camera.label);
         drawLayers();
@@ -168,6 +220,7 @@ function configure(layer, slot) {
     button.textContent = connected.get(layer.id) || 'Conectar janela…';
     button.title = 'Escolher janela no Firefox';
     button.onclick = () => action(async () => {
+      if (bridge === 'legacy') throw Error(desktopUpdate);
       const result = await ask('connectWindow', layer.id);
       if (!result) return;
       connected.set(layer.id, result.label);
@@ -220,7 +273,7 @@ function drawLayers() {
       draft.layers = draft.layers.filter(item => item !== layer);
       if (selected === layer.id) {
         selected = null;
-        void ask('markRegion', null).catch(() => {});
+        if (bridge !== 'legacy') void ask('markRegion', null).catch(() => {});
       }
       drawLayers();
       render();
@@ -292,7 +345,13 @@ function drawStage() {
     }
     const source = sources.find(item => item.value === layer.source);
     const title = element('span', connected.get(layer.id) || source?.label || layerTypes[layer.kind]);
-    const error = previewErrors.get(layer.id);
+    const error = previewErrors.get(layer.id) ||
+      (layer.kind === 'frame' && !canCaptureFrame ? 'Requer a atualização do núcleo do Tribo OS.' : '');
+    if (!image && !error) {
+      const waiting = element('span', validLayer(layer) ? 'Aguardando imagem…' : 'Selecione a fonte.');
+      waiting.className = 'layer-waiting';
+      item.append(waiting);
+    }
     if (error) {
       item.title = error;
       const warning = element('span', error);
@@ -357,7 +416,7 @@ function render() {
   get('status').dataset.state = status.state;
   const labels = {idle: ready ? 'Pronto para gravar.' : unavailable, recording: 'Gravando…',
     finishing: 'Salvando no Saci…', saved: 'Gravação salva.', error: status.detail};
-  get('status').textContent = notice || labels[status.state] || '';
+  get('status').textContent = notice || (status.state === 'idle' && ready && desktopNotice) || labels[status.state] || '';
   get('output').textContent = status.path ? 'Workspace/' + status.path
     : status.recovery ? 'Arquivos temporários em Workspace/' + status.recovery : '';
   updateOrder();
@@ -371,7 +430,7 @@ async function action(task) {
   try {
     await task();
   } catch (error) {
-    notice = error.message;
+    notice = oldAction(error) ? desktopUpdate : error.message;
   } finally {
     busy = false;
     render();
@@ -381,7 +440,11 @@ async function action(task) {
 async function updateConfig() {
   const result = await ask('config');
   ready = result.ready;
-  canCaptureFrame = result.frameCapture;
+  bridge = await negotiate(result);
+  desktopNotice = bridge === 'legacy' ? 'Modo compatível. ' + desktopUpdate
+    : bridge === 'layers' ? 'Prévia compatível, uma fonte por vez. ' + desktopUpdate
+    : result.bridgeVersion >= 3 && !result.batchPreview ? 'Atualize o Saci pela Loja para ativar a prévia em grupo.' : '';
+  canCaptureFrame = Boolean(result.frameCapture);
   unavailable = result.reason || unavailable;
   devices = {audio: result.audioInputs || [], camera: result.cameraInputs || []};
   options(get('audio'), [{value: '', label: 'Sem áudio'}, ...devices.audio], draft?.audio);
@@ -390,7 +453,10 @@ async function updateConfig() {
 }
 
 async function save() {
-  await ask('save', draft);
+  const first = draft.layers[0];
+  const compatibility = first && ['desktop', 'region', 'crop'].includes(first.kind)
+    ? {...legacySource(first), format: draft.format} : {};
+  await ask('save', {...draft, ...compatibility});
   const index = scenes.findIndex(scene => scene.name === draft.name);
   if (index < 0) scenes.push(structuredClone(draft));
   else scenes[index] = structuredClone(draft);
@@ -437,7 +503,11 @@ get('audio').onchange = () => { draft.audio = get('audio').value; render(); };
 get('volume').oninput = () => { draft.volume = Number(get('volume').value); render(); };
 get('layer-back').onclick = () => reorder(-1);
 get('layer-front').onclick = () => reorder(1);
-get('start').onclick = () => action(async () => { await save(); status = await ask('start', draft); });
+get('start').onclick = () => action(async () => {
+  const scene = bridge === 'legacy' ? legacyScene() : draft;
+  await save();
+  status = await ask('start', scene);
+});
 get('stop').onclick = () => action(async () => { status = await ask('stop'); });
 
 async function refresh() {
@@ -471,12 +541,12 @@ async function refreshPreview() {
   const stamp = revision;
   previewPending = true;
   try {
-    const {frames, errors} = await ask('previewLayers', layers);
+    const {frames, errors} = await getPreview(layers);
     if (stamp !== revision || busy) return;
     for (const layer of layers) {
       if (frames[layer.id]) images.set(layer.id, frames[layer.id]);
       if (errors[layer.id]) previewErrors.set(layer.id, errors[layer.id]);
-      else previewErrors.delete(layer.id);
+      else if (frames[layer.id] || Object.hasOwn(errors, layer.id)) previewErrors.delete(layer.id);
     }
     drawStage();
   } catch (error) {
