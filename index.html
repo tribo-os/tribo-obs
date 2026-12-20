@@ -24,7 +24,6 @@
       </div>
       <div class="preview-tools">
         <span id="preview-label"></span>
-        <button id="snapshot" type="button" disabled>Atualizar prévia</button>
       </div>
     </section>
     <div class="docks">
@@ -47,6 +46,7 @@
               <button id="region" type="button">Selecionar área…</button>
               <span id="region-size"></span>
             </div>
+            <button id="toggle-preview" type="button" aria-controls="preview-frame" aria-pressed="true">Ocultar prévia</button>
             <label>Câmera<select id="camera"></select></label>
             <label id="camera-position" hidden>Posição da câmera<select id="position">
               <option value="right">Inferior direita</option><option value="left">Inferior esquerda</option>

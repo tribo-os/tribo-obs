@@ -6,6 +6,7 @@ const pending = new Map();
 let scenes = [], current = null, draft = null, sources = [], sequence = 0;
 let busy = true, ready = false, status = {state: 'idle'}, notice = '';
 let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
+let previewVisible = true, previewRevision = 0, previewPending = false, previewError = '';
 
 window.addEventListener('message', ({source, origin, data}) => {
   if (source !== parent || origin !== parentOrigin() || data?.type !== 'tribo:record-reply') return;
@@ -45,7 +46,9 @@ function applyDevices(config) {
     ['audio', 'Sem áudio', 'Sem áudio · nenhuma entrada disponível'],
     ['camera', 'Sem câmera', 'Sem câmera · nenhum dispositivo disponível']
   ]) {
-    const items = config[id].map(device => ({value: device, label: '/dev/' + device}));
+    const labels = id === 'audio' ? config.audioInputs : config.cameraInputs;
+    const items = labels?.length ? labels : config[id].map((device, index) =>
+      ({value: device, label: (id === 'audio' ? 'Entrada de áudio ' : 'Câmera do sistema ') + (index + 1)}));
     selectOptions(id, [{value: '', label: items.length ? off : empty}, ...items], draft?.[id]);
   }
 }
@@ -93,6 +96,8 @@ function choose(scene) {
 }
 
 function clearPreview() {
+  previewRevision += 1;
+  previewError = '';
   get('preview').hidden = true;
   get('preview').removeAttribute('src');
 }
@@ -119,7 +124,8 @@ function render() {
   get('save').disabled = !editing;
   get('devices').disabled = busy || running;
   for (const button of get('scenes').querySelectorAll('button')) button.disabled = busy || running;
-  get('snapshot').disabled = !editing || !ready || !validSource();
+  get('toggle-preview').textContent = previewVisible ? 'Ocultar prévia' : 'Visualizar fonte';
+  get('toggle-preview').setAttribute('aria-pressed', String(previewVisible));
   get('start').disabled = !editing || !ready || !validSource() || !validDevices();
   get('start').hidden = running;
   get('stop').hidden = !running;
@@ -133,8 +139,11 @@ function render() {
   get('audio-volume').hidden = !draft?.audio;
   get('volume-text').textContent = (draft?.volume ?? 100) + '%';
   get('preview-empty').hidden = !get('preview').hidden;
-  get('preview-empty').textContent = !draft ? 'Crie uma cena para selecionar suas fontes.'
-    : !validSource() ? 'Selecione a fonte da cena.' : 'Clique em Atualizar prévia para ver a fonte.';
+  get('preview-empty').textContent = !previewVisible ? 'Prévia oculta.'
+    : !draft ? 'Crie uma cena para selecionar suas fontes.'
+    : running ? 'Gravando a fonte selecionada.'
+    : !validSource() ? 'Selecione a fonte da cena.'
+    : previewError || (!ready ? unavailable : 'Carregando a prévia…');
   get('preview-label').textContent = draft?.name || '';
   get('status').dataset.state = status.state;
   const states = {
@@ -224,12 +233,37 @@ get('region').onclick = () => action(async () => {
     clearPreview();
   }
 });
-get('snapshot').onclick = () => action(async () => {
-  const {jpeg} = await ask('preview', draft);
-  get('preview').src = 'data:image/jpeg;base64,' + jpeg;
-  get('preview').hidden = false;
+get('toggle-preview').onclick = () => {
+  previewVisible = !previewVisible;
+  clearPreview();
+  render();
+  void refreshPreview();
+};
+
+async function refreshPreview() {
+  if (previewPending || busy || document.hidden || !previewVisible || !ready || !validSource()
+      || ['recording', 'finishing'].includes(status.state) || get('new-scene').open) return;
+  const revision = previewRevision;
+  previewPending = true;
+  try {
+    const {jpeg} = await ask('preview', draft);
+    if (revision !== previewRevision || busy) return;
+    get('preview').src = 'data:image/jpeg;base64,' + jpeg;
+    get('preview').hidden = false;
+    previewError = '';
+  } catch (error) {
+    if (revision !== previewRevision || busy) return;
+    get('preview').hidden = true;
+    previewError = error.message;
+  } finally {
+    previewPending = false;
+    if (revision === previewRevision && !busy) render();
+  }
+}
+get('start').onclick = () => action(async () => {
+  clearPreview();
+  status = await ask('start', draft);
 });
-get('start').onclick = () => action(async () => { status = await ask('start', draft); });
 get('stop').onclick = () => action(async () => { status = await ask('stop'); });
 
 async function refresh() {
@@ -258,7 +292,9 @@ try {
   status = await ask('status');
   busy = false;
   choose(scenes[0]);
+  void refreshPreview();
   setInterval(refresh, 1300);
+  setInterval(refreshPreview, 850);
 } catch (failure) {
   get('status').textContent = failure.message;
 }
