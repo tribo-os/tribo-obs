@@ -1,5 +1,5 @@
 # Gravador do Tribo
 
-Crie uma cena e escolha uma fonte no painel Fontes: desktop inteiro, janela ou área marcada com o mouse. A prévia acompanha a fonte automaticamente e pode ser ocultada nos controles da fonte. O painel Mixer configura a entrada e o volume, e o painel Controles inicia a gravação.
+Adicione fontes à cena e arraste ou redimensione cada camada no palco. O olho alterna a prévia da fonte. A ordem das camadas define a sobreposição. Ao gravar, o FFmpeg compõe as fontes em um único MP4 no Workspace, em Vídeos → Tutoriais.
 
-O FFmpeg salva a gravação em MP4 com o manifesto de vídeo do Saci em `Workspace/Videos/Tutoriais`. O serviço usa o retângulo visível da fonte e registra o que estiver naquele recorte durante a gravação. O mixer identifica as entradas OSS pelo nome. A fonte Câmera do painel usa o acesso autorizado no Firefox; câmeras V4L2 acessíveis também podem ser escolhidas.
+Desktop e área capturam os pixels visíveis. Janela isolada usa a janela do sistema escolhida no Firefox. Aplicativos internos abertos em iframes aparecem como recortes de janela e levam junto qualquer elemento que os cubra. A câmera do painel usa a permissão do Firefox. A prévia V4L2 direta está disponível apenas na saída gravada.

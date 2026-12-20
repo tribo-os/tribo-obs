@@ -12,18 +12,22 @@
     <strong>Gravador do Tribo</strong>
     <span id="status" role="status">Conectando ao desktop…</span>
     <label class="format">Formato<select id="format" form="sources">
-      <option value="source">Original</option><option value="landscape">16:9</option><option value="portrait">9:16</option>
+      <option value="landscape">16:9</option><option value="portrait">9:16</option>
     </select></label>
   </header>
   <main class="studio">
     <section class="preview" aria-label="Prévia da cena">
-      <div class="preview-frame" id="preview-frame">
-        <img id="preview" alt="Último quadro capturado da fonte" hidden>
-        <div id="preview-empty">Adicione uma cena para configurar a captura.</div>
-        <div id="camera-frame" hidden>Posição da câmera</div>
+      <div class="preview-frame">
+        <div id="stage" aria-label="Palco da composição">
+          <p id="stage-empty" hidden>Adicione fontes para montar a cena.</p>
+        </div>
       </div>
       <div class="preview-tools">
         <span id="preview-label"></span>
+        <div class="toolbar">
+          <button id="layer-back" type="button" disabled>Enviar para trás</button>
+          <button id="layer-front" type="button" disabled>Trazer para frente</button>
+        </div>
       </div>
     </section>
     <div class="docks">
@@ -39,18 +43,9 @@
         <h2>Fontes</h2>
         <form id="sources">
           <fieldset id="settings" disabled>
-            <label>Captura<select id="kind"><option value="desktop">Desktop inteiro</option>
-              <option value="window">Janela específica</option><option value="region">Área da tela</option></select></label>
-            <label id="window-source" hidden>Janela<select id="source"></select></label>
-            <div id="region-source" hidden>
-              <button id="region" type="button">Selecionar área…</button>
-              <span id="region-size"></span>
-            </div>
-            <button id="toggle-preview" type="button" aria-controls="preview-frame" aria-pressed="true">Ocultar prévia</button>
-            <label>Câmera<select id="camera"></select></label>
-            <label id="camera-position" hidden>Posição da câmera<select id="position">
-              <option value="right">Inferior direita</option><option value="left">Inferior esquerda</option>
-            </select></label>
+            <div class="source-columns" aria-hidden="true"><span>Captura</span><span>Fonte</span><span></span><span></span></div>
+            <div id="layers"></div>
+            <div class="toolbar"><button id="add-layer" type="button">+ Adicionar fonte</button></div>
           </fieldset>
         </form>
       </section>
