@@ -8,20 +8,82 @@
   <script type="module" src="gravador.js"></script>
 </head>
 <body>
-  <main>
-    <header><h1>Gravador do Tribo</h1><p id="status" role="status">Conectando ao desktop…</p></header>
-    <form id="record">
-      <fieldset id="settings" disabled>
-        <div class="row"><label>Cenas salvas<select id="scenes"></select></label><button type="button" id="remove">Remover cena</button></div>
-        <div class="row"><label>Nome da cena<input id="name" maxlength="80" required value="Tutorial"></label><button type="button" id="save">Salvar cena</button></div>
-        <label>Janela<select id="source" required></select></label>
-        <label>Áudio<select id="audio"></select></label>
-        <label>Câmera<select id="camera"></select></label>
-        <label>Posição da câmera<select id="position"><option value="right">Inferior direita</option><option value="left">Inferior esquerda</option></select></label>
-      </fieldset>
-      <footer><button id="start" type="submit" disabled>Gravar</button><button id="stop" type="button" hidden>Encerrar gravação</button></footer>
-    </form>
-    <output id="output"></output>
+  <header class="studio-top">
+    <strong>Gravador do Tribo</strong>
+    <span id="status" role="status">Conectando ao desktop…</span>
+    <label class="format">Formato<select id="format" form="sources">
+      <option value="source">Original</option><option value="landscape">16:9</option><option value="portrait">9:16</option>
+    </select></label>
+  </header>
+  <main class="studio">
+    <section class="preview" aria-label="Prévia da cena">
+      <div class="preview-frame" id="preview-frame">
+        <img id="preview" alt="Último quadro capturado da fonte" hidden>
+        <div id="preview-empty">Adicione uma cena para configurar a captura.</div>
+        <div id="camera-frame" hidden>Posição da câmera</div>
+      </div>
+      <div class="preview-tools">
+        <span id="preview-label"></span>
+        <button id="snapshot" type="button" disabled>Atualizar prévia</button>
+      </div>
+    </section>
+    <div class="docks">
+      <section class="dock">
+        <h2>Cenas</h2>
+        <div id="scenes" class="scene-list" aria-label="Cenas salvas"></div>
+        <div class="toolbar">
+          <button id="add" type="button" disabled><span aria-hidden="true">+</span> Nova cena</button>
+          <button id="remove" type="button" disabled>Remover</button>
+        </div>
+      </section>
+      <section class="dock">
+        <h2>Fontes</h2>
+        <form id="sources">
+          <fieldset id="settings" disabled>
+            <label>Captura<select id="kind"><option value="desktop">Desktop inteiro</option>
+              <option value="window">Janela específica</option><option value="region">Área da tela</option></select></label>
+            <label id="window-source" hidden>Janela<select id="source"></select></label>
+            <div id="region-source" hidden>
+              <button id="region" type="button">Selecionar área…</button>
+              <span id="region-size"></span>
+            </div>
+            <label>Câmera<select id="camera"></select></label>
+            <label id="camera-position" hidden>Posição da câmera<select id="position">
+              <option value="right">Inferior direita</option><option value="left">Inferior esquerda</option>
+            </select></label>
+          </fieldset>
+        </form>
+      </section>
+      <section class="dock">
+        <h2>Mixer de áudio</h2>
+        <fieldset id="mixer" disabled>
+          <label>Entrada<select id="audio"></select></label>
+          <label id="audio-volume" hidden>Volume <output id="volume-text" for="volume"></output>
+            <input id="volume" type="range" min="0" max="150" value="100">
+          </label>
+        </fieldset>
+        <div class="toolbar"><button type="button" id="devices" disabled>Atualizar dispositivos</button></div>
+      </section>
+      <section class="dock controls">
+        <h2>Controles</h2>
+        <div class="controls-body">
+          <button id="start" type="button" class="primary" disabled>Iniciar gravação</button>
+          <button id="stop" type="button" class="danger" hidden>Encerrar gravação</button>
+          <button id="save" type="button" disabled>Salvar alterações</button>
+          <output id="output"></output>
+        </div>
+      </section>
+    </div>
   </main>
+  <dialog id="new-scene">
+    <form id="create" method="dialog">
+      <h2>Nova cena</h2>
+      <label>Nome da cena<input id="name" maxlength="80" required></label>
+      <div class="toolbar">
+        <button id="cancel-scene" type="button">Cancelar</button>
+        <button type="submit" class="primary">Adicionar</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

@@ -1,9 +1,10 @@
 import {parentOrigin, postToParent} from '/paje-ui/js/core/TriboOrigin.js';
 
 const get = id => document.getElementById(id);
-const fields = ['name', 'source', 'audio', 'camera', 'position'];
+const fields = ['kind', 'source', 'audio', 'camera', 'position', 'format'];
 const pending = new Map();
-let scenes = [], sequence = 0, running = false, busy = false, ready = false;
+let scenes = [], current = null, draft = null, sources = [], sequence = 0;
+let busy = true, ready = false, status = {state: 'idle'}, notice = '';
 let unavailable = 'FFmpeg ou acesso à sessão Xorg indisponível.';
 
 window.addEventListener('message', ({source, origin, data}) => {
@@ -16,8 +17,8 @@ function ask(action, value) {
     const id = ++sequence;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(Error('Abra o gravador pela barra superior do Tribo Desktop.'));
-    }, 10000);
+      reject(Error('O desktop não respondeu.'));
+    }, action === 'selectRegion' ? 180000 : 15000);
     pending.set(id, ({result, error}) => {
       clearTimeout(timer);
       pending.delete(id);
@@ -28,99 +29,236 @@ function ask(action, value) {
   });
 }
 
-function options(id, initial, values) {
+function selectOptions(id, values, value) {
   const select = get(id);
-  const previous = select.value;
-  select.replaceChildren(new Option(initial, ''), ...values.map(({label, value}) => new Option(label, value)));
-  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+  select.replaceChildren(...values.map(option => new Option(option.label, option.value)));
+  if (value && !values.some(option => option.value === value)) {
+    const missing = new Option('Fonte salva indisponível', value);
+    missing.disabled = true;
+    select.append(missing);
+  }
+  select.value = value || '';
 }
 
-function readForm() {
-  const scene = Object.fromEntries(fields.map(key => [key, get(key).value]));
-  scene.name = scene.name.trim();
-  if (!scene.name || !scene.source) throw Error('Informe um nome e selecione a janela.');
-  return scene;
-}
-
-function applyScenes(values) {
-  scenes = values;
-  options('scenes', 'Escolher cena', scenes.map(scene => ({label: scene.name, value: scene.name})));
-  get('remove').disabled = !get('scenes').value;
-}
-
-function showState({state, path, detail, recovery}) {
-  running = state === 'recording' || state === 'finishing';
-  get('settings').disabled = busy || running || !ready;
-  get('start').disabled = busy || running || !ready;
-  get('stop').hidden = !running;
-  get('stop').disabled = busy || state === 'finishing';
-  const states = {
-    idle: ready ? 'Escolha a janela que deseja gravar.' : unavailable,
-    recording: 'Gravando…', finishing: 'Preparando o vídeo no Saci…',
-    saved: 'Gravação salva.', error: detail
-  };
-  get('status').textContent = states[state] || '';
-  get('output').textContent = path ? 'Workspace/' + path : recovery ? 'Arquivos temporários em Workspace/' + recovery : '';
-}
-
-async function act(task) {
-  if (busy) return;
-  busy = true;
-  for (const id of ['settings', 'start', 'stop']) get(id).disabled = true;
-  try {
-    await task();
-    const state = await ask('status');
-    busy = false;
-    showState(state);
-  } catch (error) {
-    busy = false;
-    showState({state: running ? 'recording' : 'idle'});
-    get('status').textContent = error.message;
+function applyDevices(config) {
+  for (const [id, off, empty] of [
+    ['audio', 'Sem áudio', 'Sem áudio · nenhuma entrada disponível'],
+    ['camera', 'Sem câmera', 'Sem câmera · nenhum dispositivo disponível']
+  ]) {
+    const items = config[id].map(device => ({value: device, label: '/dev/' + device}));
+    selectOptions(id, [{value: '', label: items.length ? off : empty}, ...items], draft?.[id]);
   }
 }
 
-get('record').addEventListener('submit', event => {
-  event.preventDefault();
-  act(() => ask('start', readForm()));
-});
-get('stop').onclick = () => act(() => ask('stop'));
-get('scenes').onchange = () => {
-  const scene = scenes.find(item => item.name === get('scenes').value);
-  get('remove').disabled = !scene;
-  if (scene) for (const key of fields) get(key).value = scene[key];
-};
-get('save').onclick = () => act(async () => {
-  const scene = readForm();
-  await ask('save', scene);
-  applyScenes((await ask('config')).scenes);
-  get('scenes').value = scene.name;
-  get('remove').disabled = false;
-});
-get('remove').onclick = () => act(async () => {
-  const scene = scenes.find(item => item.name === get('scenes').value);
-  if (!scene) return;
-  await ask('remove', scene);
-  applyScenes((await ask('config')).scenes);
-});
-
-async function refresh() {
-  options('source', 'Escolher janela', await ask('sources'));
-  if (running) showState(await ask('status'));
+function renderSources() {
+  selectOptions('source', [{label: sources.length ? 'Escolher janela' : 'Abra uma janela no desktop', value: ''}, ...sources],
+    draft?.source);
 }
 
-async function init() {
+function defaults(scene) {
+  return {source: '', audio: '', camera: '', position: 'right', format: 'source',
+    volume: 100, region: null, kind: 'window', ...scene};
+}
+
+function choose(scene) {
+  current = scene?.name ?? null;
+  draft = scene ? defaults(scene) : null;
+  const options = scenes.map(item => {
+    const button = document.createElement('button');
+    button.textContent = item.name;
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(item.name === current));
+    button.onclick = () => choose(item);
+    return button;
+  });
+  get('scenes').replaceChildren(...options);
+  for (const key of fields.filter(key => !['source', 'audio', 'camera'].includes(key))) {
+    get(key).value = draft?.[key] || (key === 'kind' ? 'desktop' : 'source');
+  }
+  for (const key of ['audio', 'camera']) {
+    const select = get(key);
+    select.querySelector('option:disabled')?.remove();
+    const value = draft?.[key] || '';
+    if (value && ![...select.options].some(option => option.value === value)) {
+      const missing = new Option('Fonte salva indisponível', value);
+      missing.disabled = true;
+      select.append(missing);
+    }
+    select.value = value;
+  }
+  get('volume').value = draft?.volume ?? 100;
+  renderSources();
+  clearPreview();
+  render();
+}
+
+function clearPreview() {
+  get('preview').hidden = true;
+  get('preview').removeAttribute('src');
+}
+
+function validSource() {
+  if (!draft) return false;
+  if (draft.kind === 'window') return sources.some(source => source.value === draft.source);
+  return draft.kind === 'desktop' || Boolean(draft.region);
+}
+
+function validDevices() {
+  return ['audio', 'camera'].every(id => [...get(id).options].some(option =>
+    !option.disabled && option.value === draft?.[id]));
+}
+
+function render() {
+  const running = ['recording', 'finishing'].includes(status.state);
+  const editing = Boolean(draft) && !busy && !running;
+  get('settings').disabled = !editing;
+  get('mixer').disabled = !editing;
+  get('format').disabled = !editing;
+  get('add').disabled = busy || running;
+  get('remove').disabled = !editing;
+  get('save').disabled = !editing;
+  get('devices').disabled = busy || running;
+  for (const button of get('scenes').querySelectorAll('button')) button.disabled = busy || running;
+  get('snapshot').disabled = !editing || !ready || !validSource();
+  get('start').disabled = !editing || !ready || !validSource() || !validDevices();
+  get('start').hidden = running;
+  get('stop').hidden = !running;
+  get('stop').disabled = busy || status.state === 'finishing';
+  get('window-source').hidden = draft?.kind !== 'window';
+  get('region-source').hidden = draft?.kind !== 'region';
+  get('region-size').textContent = draft?.region ? draft.region.width + ' × ' + draft.region.height : '';
+  get('camera-position').hidden = !draft?.camera;
+  get('camera-frame').hidden = !draft?.camera || get('preview').hidden;
+  get('camera-frame').dataset.position = draft?.position || 'right';
+  get('audio-volume').hidden = !draft?.audio;
+  get('volume-text').textContent = (draft?.volume ?? 100) + '%';
+  get('preview-empty').hidden = !get('preview').hidden;
+  get('preview-empty').textContent = !draft ? 'Crie uma cena para selecionar suas fontes.'
+    : !validSource() ? 'Selecione a fonte da cena.' : 'Clique em Atualizar prévia para ver a fonte.';
+  get('preview-label').textContent = draft?.name || '';
+  get('status').dataset.state = status.state;
+  const states = {
+    idle: !ready ? unavailable : 'Pronto para gravar.',
+    recording: 'Gravando…',
+    finishing: 'Salvando no Saci…',
+    saved: 'Gravação salva.',
+    error: status.detail
+  };
+  get('status').textContent = notice || states[status.state] || '';
+  get('output').textContent = status.path ? 'Workspace/' + status.path
+    : status.recovery ? 'Arquivos temporários em Workspace/' + status.recovery : '';
+}
+
+async function action(task) {
+  if (busy) return;
+  busy = true;
+  notice = '';
+  render();
+  try {
+    await task();
+  } catch (failure) {
+    notice = failure.message;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+async function updateConfig() {
   const config = await ask('config');
   ready = config.ready;
   unavailable = config.reason || unavailable;
-  for (const [kind, label] of [['audio', 'Sem áudio'], ['camera', 'Sem câmera']]) {
-    options(kind, label, config[kind].map(value => ({label: '/dev/' + value, value})));
-  }
-  applyScenes(config.scenes);
-  await refresh();
-  showState(await ask('status'));
-  setInterval(() => {
-    if (!busy && !document.hidden) refresh().catch(error => { get('status').textContent = error.message; });
-  }, 2500);
+  applyDevices(config);
+  return config;
 }
 
-init().catch(error => { get('status').textContent = error.message; });
+get('add').onclick = () => {
+  get('name').value = '';
+  get('new-scene').showModal();
+  get('name').focus();
+};
+get('cancel-scene').onclick = () => get('new-scene').close();
+get('create').onsubmit = event => {
+  event.preventDefault();
+  const input = get('name'), name = input.value.trim();
+  input.setCustomValidity(!name ? 'Informe o nome da cena.' : scenes.some(scene => scene.name === name) ? 'Já existe uma cena com esse nome.' : '');
+  if (!input.reportValidity()) return;
+  get('new-scene').close();
+  action(async () => {
+    const scene = defaults({name, kind: 'desktop'});
+    await ask('save', scene);
+    scenes = [...scenes, scene];
+    choose(scene);
+  });
+};
+get('name').oninput = () => get('name').setCustomValidity('');
+get('save').onclick = () => action(async () => {
+  await ask('save', draft);
+  scenes = scenes.map(scene => scene.name === current ? {...draft} : scene);
+  status = {state: 'idle'};
+  notice = 'Cena salva.';
+});
+get('remove').onclick = () => action(async () => {
+  await ask('remove', draft);
+  scenes = scenes.filter(scene => scene.name !== current);
+  choose(scenes[0]);
+});
+get('devices').onclick = () => action(async () => { await updateConfig(); });
+for (const key of fields) {
+  get(key).onchange = () => {
+    if (!draft) return;
+    draft[key] = get(key).value;
+    if (['kind', 'source', 'format'].includes(key)) clearPreview();
+    render();
+  };
+}
+get('volume').oninput = () => {
+  if (!draft) return;
+  draft.volume = Number(get('volume').value);
+  get('volume-text').textContent = draft.volume + '%';
+};
+get('region').onclick = () => action(async () => {
+  const selection = await ask('selectRegion');
+  if (selection) {
+    draft.region = selection;
+    clearPreview();
+  }
+});
+get('snapshot').onclick = () => action(async () => {
+  const {jpeg} = await ask('preview', draft);
+  get('preview').src = 'data:image/jpeg;base64,' + jpeg;
+  get('preview').hidden = false;
+});
+get('start').onclick = () => action(async () => { status = await ask('start', draft); });
+get('stop').onclick = () => action(async () => { status = await ask('stop'); });
+
+async function refresh() {
+  if (busy || document.hidden || get('new-scene').open) return;
+  try {
+    if (['recording', 'finishing'].includes(status.state)) {
+      const next = await ask('status');
+      if (!busy) status = next;
+    } else {
+      const next = await ask('sources');
+      if (!busy && JSON.stringify(sources) !== JSON.stringify(next)) {
+        sources = next;
+        renderSources();
+      }
+    }
+    if (!busy) render();
+  } catch (failure) {
+    if (!busy) get('status').textContent = failure.message;
+  }
+}
+
+try {
+  const config = await updateConfig();
+  scenes = config.scenes;
+  sources = await ask('sources');
+  status = await ask('status');
+  busy = false;
+  choose(scenes[0]);
+  setInterval(refresh, 1300);
+} catch (failure) {
+  get('status').textContent = failure.message;
+}

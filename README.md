@@ -1,5 +1,5 @@
 # Gravador do Tribo
 
-Selecione uma janela do Tribo Desktop e grave o retângulo visível em sua posição inicial. Uma cena registra a janela escolhida, a fonte de áudio, a câmera opcional e o canto da sobreposição. O FFmpeg salva a gravação em MP4 com o manifesto de vídeo do Saci em `Workspace/Videos/Tutoriais`.
+Crie uma cena e escolha uma fonte no painel Fontes: desktop inteiro, janela ou área marcada com o mouse. Atualize a prévia para conferir um quadro da fonte. O painel Mixer configura a entrada e o volume, e o painel Controles inicia a gravação.
 
-Requer a sessão gráfica local, FFmpeg com X11 e uma versão do Saci com o serviço de gravação. As entradas de áudio e câmera são os dispositivos OSS e V4L2 disponíveis à conta da sessão.
+O FFmpeg salva a gravação em MP4 com o manifesto de vídeo do Saci em `Workspace/Videos/Tutoriais`. O serviço usa o retângulo visível da fonte e registra o que estiver naquele recorte durante a gravação. As fontes de áudio OSS e as câmeras V4L2 disponíveis são as que a sessão local tem permissão para ler.
