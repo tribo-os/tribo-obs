@@ -1,7 +1,7 @@
 {
-  "nome": "Tribo OBS Studio",
-  "versao": "1.0.0",
+  "nome": "Gravador do Tribo",
+  "versao": "1.1.0",
   "categoria": "Mídia",
-  "descricao": "Painel web para OBS Studio (WebSocket v5) com modo Vertical 9:16 para TikTok Live, YouTube, Twitch, RTMP, mixer, cenas e gravador web integrado.",
+  "descricao": "Grava janelas do desktop com cenas, áudio e câmera e salva em Vídeos do Saci.",
   "licenca": "MIT"
 }

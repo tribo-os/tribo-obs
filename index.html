@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gravador do Tribo</title>
+  <link rel="stylesheet" href="gravador.css">
+  <script type="module" src="gravador.js"></script>
+</head>
+<body>
+  <main>
+    <header><h1>Gravador do Tribo</h1><p id="status" role="status">Conectando ao desktop…</p></header>
+    <form id="record">
+      <fieldset id="settings" disabled>
+        <div class="row"><label>Cenas salvas<select id="scenes"></select></label><button type="button" id="remove">Remover cena</button></div>
+        <div class="row"><label>Nome da cena<input id="name" maxlength="80" required value="Tutorial"></label><button type="button" id="save">Salvar cena</button></div>
+        <label>Janela<select id="source" required></select></label>
+        <label>Áudio<select id="audio"></select></label>
+        <label>Câmera<select id="camera"></select></label>
+        <label>Posição da câmera<select id="position"><option value="right">Inferior direita</option><option value="left">Inferior esquerda</option></select></label>
+      </fieldset>
+      <footer><button id="start" type="submit" disabled>Gravar</button><button id="stop" type="button" hidden>Encerrar gravação</button></footer>
+    </form>
+    <output id="output"></output>
+  </main>
+</body>
+</html>

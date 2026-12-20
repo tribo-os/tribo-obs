@@ -1,0 +1,16 @@
+:root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100%, 42rem); margin: auto; padding: 1.5rem; }
+h1 { margin: 0; font-size: 1.6rem; }
+header p { min-height: 1.4em; }
+form, fieldset { display: grid; gap: 1rem; }
+fieldset { border: 0; margin: 0; padding: 0; }
+label { min-width: 0; display: grid; gap: .35rem; }
+input, select, button { font: inherit; color: inherit; background-color: Field; border: 1px solid GrayText; border-radius: .45rem; padding: .55rem .65rem; }
+button { align-self: end; cursor: pointer; }
+button:disabled { cursor: default; }
+#start:not(:disabled) { background: #9c242d; color: white; border-color: transparent; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
+footer { padding: .3rem 0 1rem; }
+output { display: block; overflow-wrap: anywhere; }
